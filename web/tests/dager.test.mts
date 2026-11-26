@@ -83,10 +83,11 @@ const iGar = d.delIDager(dognVinter('2026-10-28', (h) => (h < 12 ? 'vatt' : 'tor
 const varslet = new Map<number, Status>([[Date.parse(iGar.timer[14]!.tid), 'vatt']])
 const rad = d.lagUkeRad(iGar, {
   iDag: '2026-10-29', naMs, varslet,
-  meldinger: [{ time: '2026-10-28T13:20:00Z', status: 'tort', kommentar: 'helt fint' }, { time: '2026-10-27T13:00:00Z', status: 'vatt', kommentar: '' }],
+  meldinger: [{ time: '2026-10-28T13:20:00Z', status: 'tort', kommentar: 'helt fint', sig: true }, { time: '2026-10-27T13:00:00Z', status: 'vatt', kommentar: '' }],
 })
 assert(rad.navn === 'I går' && rad.celler.length === 24 && rad.na === undefined, 'rad for i går')
 assert(rad.meldinger.length === 1 && Math.abs(rad.meldinger[0].pos - (14 + 20 / 60)) < 1e-9, 'melding plassert kl 14:20 norsk tid')
+assert(rad.meldinger[0].tekst === 'kl 14:20 meldte en klatrer tørt med sig: «helt fint»', 'sig nevnes i meldingsteksten')
 assert(rad.meldinger[0].etter === 'ja' && rad.meldinger[0].for === 'nei', 'riktig i etterkant, feil dagen før')
 assert(rad.sum.regn === '1.2' && rad.sum.sol === '2 t' && rad.sum.vind === '3' && rad.tabell.length === 24, 'summer og tabell')
 assert(rad.sum.linje.replace(/\u00a0/g, ' ') === '1.2 mm · 2 t sol · 3 m/s', 'summene på én linje')

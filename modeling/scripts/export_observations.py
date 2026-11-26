@@ -10,7 +10,7 @@ import argparse
 from _common import ROOT
 
 from klatreforhold.predict import list_crags
-from klatreforhold.storage import SupabaseStorage, get_storage
+from klatreforhold.storage import FIELDS, SupabaseStorage, get_storage
 
 
 def main():
@@ -30,8 +30,7 @@ def main():
         if df.empty:
             print(f"{slug}: ingen observasjoner")
             continue
-        df.rename(columns={"tid": "time"})[["time", "status", "predikert_status", "riktig", "kommentar", "kilde",
-                                            "registrert"]].to_csv(path, index=False)
+        df.rename(columns={"tid": "time"}).reindex(columns=FIELDS).to_csv(path, index=False)
         print(f"{slug}: {len(df)} observasjoner -> {path}")
 
 

@@ -254,7 +254,7 @@ export type UkeRad = {
   tabell: UkeTabellRad[]
 }
 
-type Melding = Pick<Observasjoner['observasjoner'][number], 'time' | 'status' | 'kommentar'>
+type Melding = Pick<Observasjoner['observasjoner'][number], 'time' | 'status' | 'kommentar'> & { sig?: boolean | null }
 
 /** Én rad i ukerutenettet. `varslet`: varselet dagen før per tidsstempel (ms). */
 export function lagUkeRad(dag: Dag, o: { iDag: string; naMs: number; varslet?: Map<number, Status>; meldinger?: Melding[]; merknad?: string }): UkeRad {
@@ -285,7 +285,7 @@ export function lagUkeRad(dag: Dag, o: { iDag: string; naMs: number; varslet?: M
       status: m.status,
       etter: treff(m.status, c?.s),
       for: treff(m.status, c?.v),
-      tekst: `kl ${pad(p.time)}:${pad(p.minutt)} meldte en klatrer ${STATUS_TEKST[m.status].toLowerCase()}${m.kommentar ? `: «${m.kommentar}»` : ''}`,
+      tekst: `kl ${pad(p.time)}:${pad(p.minutt)} meldte en klatrer ${STATUS_TEKST[m.status].toLowerCase()}${m.sig ? ' med sig' : ''}${m.kommentar ? `: «${m.kommentar}»` : ''}`,
     }]
   })
   const n = oslo(o.naMs)

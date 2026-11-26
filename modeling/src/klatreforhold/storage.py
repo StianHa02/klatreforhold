@@ -17,7 +17,14 @@ import requests
 
 from .config import ROOT
 
-FIELDS = ["time", "status", "predikert_status", "riktig", "kommentar", "kilde", "registrert"]
+FIELDS = ["time", "status", "predikert_status", "riktig", "kommentar", "sig", "kilde", "registrert"]
+
+
+def _flagg(v):
+    """true/false/null (Supabase) eller 1/0/"" (CSV) -> 1/0/"" slik API-et svarer."""
+    if v is None or v == "" or (isinstance(v, float) and v != v):
+        return ""
+    return int(float(v))
 
 
 class CsvStorage:
@@ -35,17 +42,30 @@ class CsvStorage:
         path = self._path(felt)
         with self._lock:
             new = not path.exists() or path.stat().st_size == 0
+            if not new:
+                self._oppgrader(path)
             with open(path, "a", newline="", encoding="utf-8") as f:
                 wr = csv.DictWriter(f, fieldnames=FIELDS)
                 if new:
                     wr.writeheader()
                 wr.writerow({k: row.get(k, "") for k in FIELDS})
 
+    @staticmethod
+    def _oppgrader(path: Path) -> None:
+        """Filer fra før `sig` fantes får kolonnen lagt til, så nye rader ikke forskyves."""
+        with open(path, encoding="utf-8", newline="") as f:
+            header = next(csv.reader(f), [])
+        if header != FIELDS:
+            df = pd.read_csv(path, dtype=str, keep_default_na=False).reindex(columns=FIELDS, fill_value="")
+            df.to_csv(path, index=False)
+
     def list_observations(self, felt: str, limit: int = 50) -> pd.DataFrame:
         path = self._path(felt)
         if not path.exists() or path.stat().st_size == 0:
             return pd.DataFrame(columns=FIELDS)
-        df = pd.read_csv(path, dtype={"kommentar": str}).fillna("")
+        df = pd.read_csv(path, dtype=str, keep_default_na=False).reindex(columns=FIELDS, fill_value="")
+        for col in ("riktig", "sig"):
+            df[col] = df[col].map(_flagg)
         return df.tail(limit).iloc[::-1]
 
     def save_forecast(self, felt: str, rows: list[dict]) -> int:
@@ -96,20 +116,23 @@ class SupabaseStorage:
         body = {"felt": felt, "tid": row["time"], "status": row["status"],
                 "predikert_status": row.get("predikert_status") or None,
                 "riktig": None if row.get("riktig") in ("", None) else bool(int(row["riktig"])),
-                "kommentar": row.get("kommentar") or None, "kilde": row.get("kilde") or "web"}
+                "kommentar": row.get("kommentar") or None,
+                "sig": None if row.get("sig") in ("", None) else bool(int(row["sig"])),
+                "kilde": row.get("kilde") or "web"}
         r = self.s.post(f"{self.base}/observasjoner", json=body, headers={"Prefer": "return=minimal"}, timeout=20)
         r.raise_for_status()
 
     def list_observations(self, felt: str, limit: int = 50) -> pd.DataFrame:
         r = self.s.get(f"{self.base}/observasjoner", params={
             "felt": f"eq.{felt}", "order": "registrert.desc", "limit": str(limit),
-            "select": "tid,status,predikert_status,riktig,kommentar,kilde,registrert"}, timeout=20)
+            "select": "tid,status,predikert_status,riktig,kommentar,sig,kilde,registrert"}, timeout=20)
         r.raise_for_status()
         df = pd.DataFrame(r.json())
         if df.empty:
             return pd.DataFrame(columns=FIELDS)
-        df = df.rename(columns={"tid": "time"})
-        df["riktig"] = df["riktig"].map(lambda v: "" if v is None else int(bool(v)))
+        df = df.rename(columns={"tid": "time"}).reindex(columns=FIELDS)
+        df["riktig"] = df["riktig"].map(_flagg)
+        df["sig"] = df["sig"].map(_flagg)
         return df.fillna("")
 
     def all_observations(self, felt: str | None = None, include_dev: bool = False) -> pd.DataFrame:

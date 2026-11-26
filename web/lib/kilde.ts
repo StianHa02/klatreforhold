@@ -163,8 +163,8 @@ export async function hentObservasjoner(slug: string, fra?: Date): Promise<Obser
           method: 'POST',
           body: JSON.stringify({ p_felt: slug }),
         }),
-        sb<{ tid: string; status: Status; predikert_status: string | null; riktig: boolean | null; kommentar: string | null }[]>(
-          `observasjoner?felt=eq.${encodeURIComponent(slug)}&select=tid,status,predikert_status,riktig,kommentar` +
+        sb<{ tid: string; status: Status; predikert_status: string | null; riktig: boolean | null; kommentar: string | null; sig: boolean | null }[]>(
+          `observasjoner?felt=eq.${encodeURIComponent(slug)}&select=tid,status,predikert_status,riktig,kommentar,sig` +
             (fra ? `&tid=gte.${encodeURIComponent(fra.toISOString())}&order=tid.asc&limit=500` : '&order=registrert.desc&limit=10'),
         ),
       ])
@@ -176,12 +176,13 @@ export async function hentObservasjoner(slug: string, fra?: Date): Promise<Obser
           predikert_status: r.predikert_status ?? '',
           riktig: r.riktig === null ? '' : r.riktig ? 1 : 0,
           kommentar: r.kommentar ?? '',
+          sig: r.sig ?? null,
         })),
       }
     }
     const res = await api<Observasjoner>(`/api/felt/${slug}/observasjoner?siste=${fra ? 500 : 10}`)
     if (fra) res.observasjoner = res.observasjoner.filter((o) => Date.parse(o.time) >= fra.getTime())
-    res.observasjoner = res.observasjoner.map((o) => ({ ...o, status: tilVisning(o.status) }))
+    res.observasjoner = res.observasjoner.map((o) => ({ ...o, status: tilVisning(o.status), sig: tilSig(o.sig) }))
     return res
   } catch (e) {
     console.log(e)
@@ -193,7 +194,27 @@ export async function hentObservasjoner(slug: string, fra?: Date): Promise<Obser
 const STATUSER = ['tort', 'fuktig', 'vatt', 'is'] as const
 const PREDIKERT = ['tort', 'fuktig', 'vatt', 'is'] as const
 
-export type NyObservasjon = { status: string; tid?: string | null; predikert_status?: string | null; kommentar?: string | null; kilde?: string }
+export type NyObservasjon = {
+  status: string
+  tid?: string | null
+  predikert_status?: string | null
+  kommentar?: string | null
+  sig?: boolean | null // sig på veggen; ignoreres når status er vått/is
+  kilde?: string
+}
+
+/** Python-API-et skriver sig som 1/0/"" i CSV; Supabase som true/false/null. */
+export function tilSig(v: unknown): boolean | null {
+  if (v === true || v === 1 || v === '1') return true
+  if (v === false || v === 0 || v === '0') return false
+  return null
+}
+
+/** Sig lagres bare ved tørt/fuktig. Ved vått (og is) er veggen våt uansett, så feltet nulles. */
+export function sigFor(status: string, sig: unknown): boolean | null {
+  if (status === 'vatt' || status === 'is') return null
+  return typeof sig === 'boolean' ? sig : null
+}
 
 /** Tid uten tidssone (f.eks. "2026-10-27T14:30:00") tolkes som norsk tid. */
 export function tolkTid(s: string): Date {
@@ -242,7 +263,7 @@ export async function lagreObservasjon(slug: string, obs: NyObservasjon): Promis
     const res = await fetch(`${API_URL}/api/felt/${slug}/observasjoner`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(obs),
+      body: JSON.stringify({ ...obs, sig: sigFor(obs.status, obs.sig) }),
     })
     return [res.status, await res.json().catch(() => ({}))]
   }
@@ -267,6 +288,7 @@ export async function lagreObservasjon(slug: string, obs: NyObservasjon): Promis
     predikert_status: predikert,
     riktig,
     kommentar,
+    sig: sigFor(obs.status, obs.sig),
     // KLATREFORHOLD_KILDE=dev lokalt, så testklikk kan holdes utenfor treningsdataene
     kilde: (process.env.KLATREFORHOLD_KILDE || obs.kilde || 'web').slice(0, 40),
   }

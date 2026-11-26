@@ -71,7 +71,7 @@ export type Observasjoner = {
   antall: number
   antall_vurdert?: number
   andel_riktig: number | null
-  observasjoner: { time: string; status: Status; predikert_status: string; riktig: number | ''; kommentar: string }[]
+  observasjoner: { time: string; status: Status; predikert_status: string; riktig: number | ''; kommentar: string; sig: boolean | null }[]
 }
 
 export const klokke = (iso: string) =>

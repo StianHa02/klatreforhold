@@ -16,7 +16,7 @@ globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
   else if (url.includes('/varsel?')) body = arkivTomt ? [] : [{ status: 'vatt' }] // arkivet sier vått
   if (url.includes('rpc/tidligere_varsel')) body = [{ tid: '2026-10-28T10:00:00Z', status: 'tort', ledetid_timer: 24 }, { tid: '2026-10-28T11:00:00Z', status: 'is', ledetid_timer: 23 }]
   if (url.includes('rpc/treffsikkerhet')) body = { antall: 3, antall_vurdert: 2, andel_riktig: 0.5 }
-  if (url.includes('observasjoner?felt')) body = [{ tid: '2026-10-26T10:00:00Z', status: 'tort', predikert_status: 'vatt', riktig: false, kommentar: null }]
+  if (url.includes('observasjoner?felt')) body = [{ tid: '2026-10-26T10:00:00Z', status: 'tort', predikert_status: 'vatt', riktig: false, kommentar: null, sig: true }]
   if (url.includes('registrert=gte.')) body = finnesAllerede ? [{ id: 1 }] : [] // dobbeltklikk-sjekken
   if (init.method === 'POST' && url.endsWith('/observasjoner')) return new Response('', { status: 201 })
   return new Response(JSON.stringify(body), { status: 200 })
@@ -42,11 +42,23 @@ const felt = await k.hentFelt()
 assert(felt?.[0].slug === 'ekstraveggen', 'felt fra varsel_siste')
 const obs = await k.hentObservasjoner('ekstraveggen')
 assert(obs?.antall === 3 && obs.observasjoner[0].riktig === 0, 'observasjoner + treffsikkerhet')
-const [st, svar] = await k.lagreObservasjon('ekstraveggen', { status: 'tort', predikert_status: 'vatt', kommentar: '  helt\n tørt ' })
+assert(obs!.observasjoner[0].sig === true, 'sig leses fra observasjonen')
+const [st, svar] = await k.lagreObservasjon('ekstraveggen', { status: 'tort', predikert_status: 'vatt', kommentar: '  helt\n tørt ', sig: true })
 const post = kall.find((c) => c.init.method === 'POST' && c.url.endsWith('/observasjoner'))!
 const rad = JSON.parse(post.init.body as string)
 assert(st === 201 && rad.riktig === false && rad.kommentar === 'helt tørt' && rad.felt === 'ekstraveggen', 'lagrer observasjon')
+assert(rad.sig === true, 'sig lagres ved tørt')
 assert((post.init.headers as Record<string, string>).Authorization === 'Bearer nøkkel', 'service-nøkkel i header')
+// sig gir ikke mening når veggen er våt, og uten avkryssing lagres null (ikke false)
+kall.length = 0
+await k.lagreObservasjon('ekstraveggen', { status: 'vatt', sig: true })
+const radVatt = JSON.parse(kall.find((c) => c.init.method === 'POST' && c.url.endsWith('/observasjoner'))!.init.body as string)
+assert(radVatt.sig === null, 'sig nulles ved vått')
+kall.length = 0
+await k.lagreObservasjon('ekstraveggen', { status: 'fuktig' })
+const radUtenSig = JSON.parse(kall.find((c) => c.init.method === 'POST' && c.url.endsWith('/observasjoner'))!.init.body as string)
+assert(radUtenSig.sig === null, 'sig er null når den ikke er oppgitt')
+assert(k.tilSig(1) === true && k.tilSig('0') === false && k.tilSig('') === null && k.tilSig(undefined) === null, 'sig fra Python-API-et (1/0/tom)')
 const [s2] = await k.lagreObservasjon('ekstraveggen', { status: 'gjørme' })
 assert(s2 === 422, 'avviser ugyldig status')
 const [s3] = await k.lagreObservasjon('ekstraveggen', { status: 'tort', tid: '2030-01-01T00:00:00Z' })

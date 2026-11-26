@@ -4,10 +4,10 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from klatreforhold.storage import CsvStorage, SupabaseStorage  # noqa: E402
+from klatreforhold.storage import FIELDS, CsvStorage, SupabaseStorage  # noqa: E402
 
 ROW = {"time": "2026-10-08T07:30:00+00:00", "status": "fuktig", "predikert_status": "vatt", "riktig": 1,
-       "kommentar": "test", "kilde": "test", "registrert": "2026-10-27T15:00:00+00:00"}
+       "kommentar": "test", "sig": 1, "kilde": "test", "registrert": "2026-10-27T15:00:00+00:00"}
 
 
 def test_csv_roundtrip():
@@ -15,9 +15,23 @@ def test_csv_roundtrip():
         st = CsvStorage(Path(d))
         assert st.list_observations("x").empty
         st.add_observation("x", ROW)
-        st.add_observation("x", {**ROW, "status": "tort", "riktig": 0})
+        st.add_observation("x", {**ROW, "status": "tort", "riktig": 0, "sig": ""})
         df = st.list_observations("x")
         assert len(df) == 2 and df.iloc[0]["status"] == "tort"
+        assert df.iloc[0]["sig"] == "" and df.iloc[1]["sig"] == 1
+
+
+def test_csv_gammel_fil_uten_sig():
+    """Lokale filer fra før `sig` fantes får kolonnen lagt til, så nye rader ikke forskyves."""
+    with tempfile.TemporaryDirectory() as d:
+        st = CsvStorage(Path(d))
+        p = Path(d) / "x_observasjoner.csv"
+        p.write_text("time,status,predikert_status,riktig,kommentar,kilde,registrert\n"
+                     f"{ROW['time']},vatt,vatt,1,gammel,web,{ROW['registrert']}\n", encoding="utf-8")
+        st.add_observation("x", ROW)
+        df = st.list_observations("x")
+        assert list(df.columns) == FIELDS and len(df) == 2
+        assert df.iloc[0]["sig"] == 1 and df.iloc[1]["sig"] == "" and df.iloc[1]["kilde"] == "web"
 
 
 class FakeResp:
@@ -43,7 +57,7 @@ class FakeSession:
     def get(self, url, **kw):
         self.calls.append(("GET", url, kw))
         return FakeResp([{"tid": ROW["time"], "status": "fuktig", "predikert_status": "vatt", "riktig": True,
-                          "kommentar": None, "kilde": "web", "registrert": ROW["registrert"]}])
+                          "kommentar": None, "sig": False, "kilde": "web", "registrert": ROW["registrert"]}])
 
 
 def test_supabase_payloads():
@@ -53,9 +67,11 @@ def test_supabase_payloads():
     _, url, kw = st.s.calls[-1]
     assert url.endswith("/rest/v1/observasjoner")
     assert kw["json"] == {"felt": "ekstraveggen", "tid": ROW["time"], "status": "fuktig", "predikert_status": "vatt",
-                          "riktig": True, "kommentar": "test", "kilde": "test"}
+                          "riktig": True, "kommentar": "test", "sig": True, "kilde": "test"}
+    st.add_observation("ekstraveggen", {**ROW, "sig": ""})
+    assert st.s.calls[-1][2]["json"]["sig"] is None
     df = st.list_observations("ekstraveggen")
-    assert df.iloc[0]["riktig"] == 1 and "time" in df
+    assert df.iloc[0]["riktig"] == 1 and df.iloc[0]["sig"] == 0 and "time" in df
     n = st.save_forecast("ekstraveggen", [{"felt": "ekstraveggen", "generert": "x", "tid": "y"}])
     _, url, kw = st.s.calls[-1]
     assert n == 1 and kw["params"]["on_conflict"] == "felt,generert,tid"

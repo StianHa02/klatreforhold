@@ -43,6 +43,7 @@ class Observasjon(BaseModel):
     tid: datetime | None = Field(None, description="Når brukeren var der (standard: nå)")
     predikert_status: Literal["tort", "fuktig", "vatt", "is"] | None = Field(None, description="Hva varselet sa")
     kommentar: str | None = Field(None, max_length=500)
+    sig: bool | None = Field(None, description="Sig på veggen (vann fra sprekker/toppen); ignoreres ved vått/is")
     kilde: str = Field("web", max_length=40)
 
 
@@ -101,8 +102,10 @@ def ny_observasjon(slug: str, obs: Observasjon):
     riktig = None
     if obs.predikert_status:  # to klasser: tørt mot ikke-tørt
         riktig = (obs.predikert_status == "tort") == (obs.status == "tort")
+    sig = None if obs.status in ("vatt", "is") else obs.sig  # våt vegg: sig gir ikke mening
     row = {"time": t_utc.isoformat(), "status": obs.status, "predikert_status": obs.predikert_status or "",
            "riktig": "" if riktig is None else int(riktig), "kommentar": (obs.kommentar or "").replace("\n", " ").strip(),
+           "sig": "" if sig is None else int(sig),
            "kilde": os.environ.get("KLATREFORHOLD_KILDE") or obs.kilde, "registrert": datetime.now(timezone.utc).isoformat()}
     try:
         storage.add_observation(slug, row)

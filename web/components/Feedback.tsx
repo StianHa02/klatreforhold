@@ -51,6 +51,7 @@ export default function Feedback({ slug, na, statusPerTime = {} }: {
   const [time, setTime] = useState<'na' | number>('na')
   const [kommentar, setKommentar] = useState('')
   const [apen, setApen] = useState(false) // dag, time og kommentar vises
+  const [sig, setSig] = useState(false)
   const [sender, setSender] = useState(false)
   const [svar, setSvar] = useState<{ ok: boolean; tekst: string } | null>(null)
   const iDag = dag === iDagIso
@@ -70,6 +71,7 @@ export default function Feedback({ slug, na, statusPerTime = {} }: {
       setAnnenDag(false)
       setTime('na')
       setKommentar('')
+      setSig(false)
     }
     setSvar(null)
     setApen(!apen)
@@ -89,6 +91,7 @@ export default function Feedback({ slug, na, statusPerTime = {} }: {
           tid: erNa ? null : `${dag}T${String(time === 'na' ? 12 : time).padStart(2, '0')}:30:00`,
           predikert_status: erNa ? na.status : null, // reserve; serveren slår opp i arkivet
           kommentar: kommentar || null,
+          sig: status === 'vatt' ? null : sig, // sig gir ikke mening når veggen er våt uansett
           kilde: 'web',
         }),
       })
@@ -105,6 +108,7 @@ export default function Feedback({ slug, na, statusPerTime = {} }: {
           : riktig === 0 ? 'Takk! Varselet bommet, så dette hjelper oss å forbedre det.' : 'Takk!',
       })
       setKommentar('')
+      setSig(false)
       router.refresh()
     } catch (error) {
       console.log(error)
@@ -190,7 +194,15 @@ export default function Feedback({ slug, na, statusPerTime = {} }: {
           </label>
         </div>
       )}
-      <div className={`${apen ? 'mt-md' : 'mt-sm'} grid grid-cols-3 gap-sm`}>
+      <div className={`${apen ? 'mt-md' : 'mt-sm'} grid grid-cols-2 gap-sm sm:grid-cols-4`}>
+        {/* Først: kryss av for sig, så trykk tørt eller fuktig. Ved vått lagres ikke sig (veggen er våt uansett). */}
+        <label
+          title="Vann som siger ut av sprekker eller fra toppen. Gjelder tørt og fuktig; lagres ikke ved vått."
+          className="focus-box flex cursor-pointer items-center justify-center gap-sm rounded-lg border-2 border-border-default px-md py-xs text-sm transition hover:bg-surface-tinted has-checked:bg-surface-tinted has-disabled:cursor-default has-disabled:opacity-50"
+        >
+          <input type="checkbox" className="h-md w-md accent-accent-border-default" checked={sig} disabled={sender} onChange={(e) => setSig(e.target.checked)} />
+          Sig på feltet
+        </label>
         {VALG.map((v) => (
           <button key={v.verdi} type="button" disabled={sender} onClick={() => send(v.verdi)} className="knapp font-medium">
             <span className={`inline-block h-md w-md rounded-full ${v.farge}`} aria-hidden />
