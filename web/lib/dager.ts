@@ -116,8 +116,10 @@ export function oppsummerDag(dag: Dag, naMs: number): DagSum {
   if (!klatre.length) return { ...felles, status: null, tekst: '–' }
   const tort = lengsteLop(dag.timer, (s) => s === 'tort')
   if (tort && tort.til - tort.fra >= Math.min(MIN_VINDU_T, klatre.length)) {
+    // Helt tørr dag trenger ingen undertekst; delvis tørr dag sier hvor mange klatretimer som er tørre
     const hele = tort.fra === KLATRE_FRA && tort.til === KLATRE_TIL
-    return { ...felles, status: 'tort', tekst: hele ? 'hele dagen' : `kl ${pad(tort.fra)}–${pad(tort.til)}` }
+    const torre = klatre.filter((t) => t.status === 'tort').length
+    return { ...felles, status: 'tort', tekst: hele ? '' : `tørt ${torre} ${torre === 1 ? 'time' : 'timer'} dagtid` }
   }
   const nesten = lengsteLop(dag.timer, (s) => s === 'tort' || s === 'fuktig')
   if (nesten && nesten.til - nesten.fra >= Math.min(MIN_VINDU_T, klatre.length)) {
@@ -144,7 +146,7 @@ export function dagBokser(v: Varsel, naMs: number): DagBoks[] {
     navn: 'Nå',
     status: s.status_na ?? null,
     tekst: s.tort_na
-      ? s.neste_vate_time ? `vått fra ${naar(s.neste_vate_time, iDag)}` : 'tørt neste døgn'
+      ? s.neste_vate_time ? `vått fra ${naar(s.neste_vate_time, iDag)}` : '' // tørt hele døgnet sier seg selv
       : s.neste_torre_time ? `tørt fra ${naar(s.neste_torre_time, iDag)}` : 'ikke tørt neste døgn',
     usikker: false,
   }
@@ -155,6 +157,18 @@ export function dagBokser(v: Varsel, naMs: number): DagBoks[] {
     const sum = dag ? oppsummerDag(dag, naMs) : null
     return { nokkel: dato, navn: dagNavn(dato, iDag), status: sum?.status ?? null, tekst: sum?.tekst ?? '–', usikker: sum?.usikker ?? false }
   })]
+}
+
+/** Siste tilbakemelding fra en klatrer, til forsiden. */
+export type SisteTilbakemelding = { tid: string; status: Status; sig: boolean | null }
+
+/** «Tørt for 4 timer siden», «Fuktig med sig for 1 døgn siden». Under en time: «nylig». */
+export function tilbakemeldingTekst(o: SisteTilbakemelding, naMs: number): string {
+  const timer = Math.floor((naMs - Date.parse(o.tid)) / 3600e3)
+  const siden = timer < 1 ? 'nylig'
+    : timer < 24 ? `for ${timer} ${timer === 1 ? 'time' : 'timer'} siden`
+    : `for ${Math.round(timer / 24)} døgn siden`
+  return `${STATUS_TEKST[o.status]}${o.sig ? ' med sig' : ''} ${siden}`
 }
 
 export type SisteRegn = {

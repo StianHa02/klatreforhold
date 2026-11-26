@@ -17,6 +17,11 @@ globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
   if (url.includes('rpc/tidligere_varsel')) body = [{ tid: '2026-10-28T10:00:00Z', status: 'tort', ledetid_timer: 24 }, { tid: '2026-10-28T11:00:00Z', status: 'is', ledetid_timer: 23 }]
   if (url.includes('rpc/treffsikkerhet')) body = { antall: 3, antall_vurdert: 2, andel_riktig: 0.5 }
   if (url.includes('observasjoner?felt')) body = [{ tid: '2026-10-26T10:00:00Z', status: 'tort', predikert_status: 'vatt', riktig: false, kommentar: null, sig: true }]
+  if (url.includes('observasjoner?tid=gte.')) body = [
+    { felt: 'ekstraveggen', tid: '2026-10-30T08:00:00Z', status: 'is', sig: null },
+    { felt: 'ekstraveggen', tid: '2026-10-29T08:00:00Z', status: 'tort', sig: true },
+    { felt: 'bymuren', tid: '2026-10-28T08:00:00Z', status: 'fuktig', sig: false },
+  ]
   if (url.includes('registrert=gte.')) body = finnesAllerede ? [{ id: 1 }] : [] // dobbeltklikk-sjekken
   if (init.method === 'POST' && url.endsWith('/observasjoner')) return new Response('', { status: 201 })
   return new Response(JSON.stringify(body), { status: 200 })
@@ -123,3 +128,9 @@ assert(tidligere.length === 2 && tidligere[0].status === 'tort' && tidligere[1].
 kall.length = 0
 await k.hentObservasjoner('ekstraveggen', new Date('2026-10-22T00:00:00Z'))
 assert(kall.some((c) => c.url.includes('observasjoner?felt') && c.url.includes('tid=gte.') && !c.url.includes('limit=10&')), 'observasjoner etter en dato')
+
+// siste tilbakemelding per felt til forsiden: nyeste rad vinner, is vises som vått
+kall.length = 0
+const siste = await k.hentSisteTilbakemeldinger(['ekstraveggen', 'bymuren'], new Date('2026-10-27T12:00:00Z'))
+assert(kall.length === 1 && kall[0].url.includes('tid=gte.2026-10-27T12%3A00%3A00.000Z') && kall[0].url.includes('order=tid.desc'), 'én spørring, filtrert på tid')
+assert(siste.ekstraveggen?.status === 'vatt' && siste.ekstraveggen.tid === '2026-10-30T08:00:00Z' && siste.bymuren?.sig === false, 'nyeste per felt')

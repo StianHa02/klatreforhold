@@ -39,9 +39,11 @@ assert(dst[0].timer[2]!.nedbor_mm === 1 && dst[0].timer[2]!.status === 'vatt', '
 const naMs = Date.parse('2026-10-29T20:30:00Z')
 const vattTil13 = d.delIDager(dognVinter('2026-10-30', (h) => (h < 13 ? 'vatt' : 'tort'), (h) => ({ nedbor_mm: h === 5 ? 2 : 0, sol_pa_veggen: h === 16 })))[0]
 const s1 = d.oppsummerDag(vattTil13, naMs)
-assert(s1.status === 'tort' && s1.tekst === 'kl 13–21' && s1.regn_mm === 2 && s1.soltimer === 1, `tørt vindu (${s1.tekst})`)
+assert(s1.status === 'tort' && s1.tekst === 'tørt 8 timer dagtid' && s1.regn_mm === 2 && s1.soltimer === 1, `delvis tørt (${s1.tekst})`)
 const helt = d.oppsummerDag(d.delIDager(dognVinter('2026-10-30', () => 'tort'))[0], naMs)
-assert(helt.status === 'tort' && helt.tekst === 'hele dagen', 'tørt hele dagen')
+assert(helt.status === 'tort' && helt.tekst === '', 'tørt hele dagen har ingen undertekst')
+const treTimer = d.oppsummerDag(d.delIDager(dognVinter('2026-10-30', (h) => (h >= 8 && h < 11 ? 'tort' : 'vatt')))[0], naMs)
+assert(treTimer.status === 'tort' && treTimer.tekst === 'tørt 3 timer dagtid', `tre tørre timer (${treTimer.tekst})`)
 const fuktig = d.oppsummerDag(d.delIDager(dognVinter('2026-10-30', (h) => (h >= 10 && h < 15 ? 'fuktig' : 'vatt')))[0], naMs)
 assert(fuktig.status === 'fuktig' && fuktig.tekst === 'beste kl 10–15', `fuktig vindu (${fuktig.tekst})`)
 const kort = d.oppsummerDag(d.delIDager(dognVinter('2026-10-30', (h) => (h === 12 || h === 13 ? 'tort' : 'vatt'), (h) => ({ nedbor_mm: h < 6 ? 1 : 0 })))[0], naMs)
@@ -57,10 +59,20 @@ const varsel = {
 } as Varsel
 const bokser = d.dagBokser(varsel, naMs)
 assert(bokser.length === 5 && bokser[0].navn === 'Nå' && bokser[0].tekst === 'tørt fra i morgen kl 13', `Nå-boksen (${bokser[0].tekst})`)
-assert(bokser[1].navn === 'I morgen' && bokser[1].status === 'tort' && bokser[1].tekst === 'kl 13–21', 'I morgen')
-assert(bokser[2].tekst === 'hele dagen' && bokser[3].status === 'vatt', 'dag +2 og +3')
+assert(bokser[1].navn === 'I morgen' && bokser[1].status === 'tort' && bokser[1].tekst === 'tørt 8 timer dagtid', 'I morgen')
+assert(bokser[2].tekst === '' && bokser[3].status === 'vatt', 'dag +2 og +3')
 assert(bokser[4].status === null && bokser[4].tekst === '–', 'dag uten varsel gir «–»')
 assert(/^man 2\.$/.test(bokser[4].navn) && /^lør 31\.$/.test(bokser[2].navn), `ukedager (${bokser[2].navn}, ${bokser[4].navn})`)
+const tortNa = d.dagBokser({ ...varsel, sammendrag: { ...varsel.sammendrag, status_na: 'tort', tort_na: true, neste_torre_time: null, neste_vate_time: null } }, naMs)
+assert(tortNa[0].status === 'tort' && tortNa[0].tekst === '', 'tørt hele døgnet: Nå-boksen uten undertekst')
+const vattSenere = d.dagBokser({ ...varsel, sammendrag: { ...varsel.sammendrag, status_na: 'tort', tort_na: true, neste_vate_time: '2026-10-30T13:00:00Z' } }, naMs)
+assert(vattSenere[0].tekst === 'vått fra i morgen kl 13', `vått senere beholdes (${vattSenere[0].tekst})`)
+
+// tilbakemelding på forsiden
+const tb = (timer: number, o: Partial<Parameters<typeof d.tilbakemeldingTekst>[0]> = {}) =>
+  d.tilbakemeldingTekst({ tid: new Date(naMs - timer * H).toISOString(), status: 'tort', sig: null, ...o }, naMs)
+assert(tb(4) === 'Tørt for 4 timer siden' && tb(1.5) === 'Tørt for 1 time siden' && tb(0.5) === 'Tørt nylig', 'timer siden')
+assert(tb(30, { status: 'fuktig', sig: true }) === 'Fuktig med sig for 1 døgn siden' && tb(50) === 'Tørt for 2 døgn siden', 'døgn siden og sig')
 
 // siste regn og når veggen var tørr igjen
 const uke = dognVinter('2026-10-28', (h) => (h >= 3 && h < 12 ? 'vatt' : 'tort'), (h) => ({ nedbor_mm: h === 2 || h === 4 ? 1.5 : h === 3 ? 0.1 : 0 }))

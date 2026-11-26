@@ -5,6 +5,7 @@
 //    Brukes også med Supabase-nøkler hvis KLATREFORHOLD_DATAKILDE=api (Docker), så varselet regnes ut
 //    på nytt med koden du har lokalt. Arkivet og statistikken leses fortsatt fra Supabase når nøklene finnes.
 import type { Felt, Observasjoner, Status, TidligereVarsel, Time, Varsel } from './api'
+import type { SisteTilbakemelding } from './dager'
 
 const SB_URL = process.env.SUPABASE_URL
 const SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -153,6 +154,31 @@ export async function hentTidligereVarsel(slug: string, fra: Date, til: Date): P
 }
 
 // ---- observasjoner ----
+
+/** Siste tilbakemelding per felt siden `fra`, til forsiden. Tomt objekt ved feil. `slugs` brukes bare mot Python-API-et. */
+export async function hentSisteTilbakemeldinger(slugs: string[], fra: Date): Promise<Record<string, SisteTilbakemelding>> {
+  const ut: Record<string, SisteTilbakemelding> = {}
+  try {
+    if (brukerSupabase) {
+      const rows = await sb<{ felt: string; tid: string; status: string; sig: boolean | null }[]>(
+        `observasjoner?tid=gte.${encodeURIComponent(fra.toISOString())}&select=felt,tid,status,sig&order=tid.desc&limit=1000`,
+      )
+      for (const r of rows) if (!ut[r.felt]) ut[r.felt] = { tid: r.tid, status: tilVisning(r.status), sig: r.sig ?? null }
+      return ut
+    }
+    const alle = await Promise.all(slugs.map((slug) => api<Observasjoner>(`/api/felt/${slug}/observasjoner?siste=20`).catch(() => null)))
+    alle.forEach((res, i) => {
+      const nyeste = (res?.observasjoner ?? [])
+        .filter((o) => Date.parse(o.time) >= fra.getTime())
+        .sort((a, b) => Date.parse(b.time) - Date.parse(a.time))[0]
+      if (nyeste) ut[slugs[i]] = { tid: nyeste.time, status: tilVisning(nyeste.status), sig: tilSig(nyeste.sig) }
+    })
+    return ut
+  } catch (e) {
+    console.log(e)
+    return ut
+  }
+}
 
 /** Siste 10 observasjoner, eller alle etter `fra` (til historikken). */
 export async function hentObservasjoner(slug: string, fra?: Date): Promise<Observasjoner | null> {

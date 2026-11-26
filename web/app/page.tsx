@@ -2,10 +2,12 @@ import { cookies } from 'next/headers'
 import DagBokser from '@/components/DagBokser'
 import FeltOversikt from '@/components/FeltOversikt'
 import { dag, klokke } from '@/lib/api'
-import { dagBokser } from '@/lib/dager'
-import { hentOversikt } from '@/lib/kilde'
+import { dagBokser, tilbakemeldingTekst } from '@/lib/dager'
+import { hentOversikt, hentSisteTilbakemeldinger } from '@/lib/kilde'
 
 export const dynamic = 'force-dynamic'
+
+const TILBAKEMELDING_DOGN = 3 // så gamle tilbakemeldinger vises ved feltnavnet
 
 export default async function Home() {
   const varsler = await hentOversikt()
@@ -17,6 +19,7 @@ export default async function Home() {
     )
   }
   const naMs = Date.now()
+  const tilbakemeldinger = await hentSisteTilbakemeldinger(varsler.map((v) => v.felt.slug), new Date(naMs - TILBAKEMELDING_DOGN * 864e5))
   const visning = (await cookies()).get('visning')?.value === 'liste' ? 'liste' : 'varsel'
   const felt = varsler.map((v) => ({ slug: v.felt.slug, navn: v.felt.navn, omraade: v.felt.omraade ?? null }))
   const varsel = Object.fromEntries(
@@ -24,7 +27,14 @@ export default async function Home() {
       v.felt.slug,
       <a key={v.felt.slug} href={`/felt/${v.felt.slug}`} className="group kort focus flex flex-col transition hover:border-border-tinted">
         <span className="flex flex-col gap-sm p-sm sm:p-md">
-          <span className="font-mabry text-xl leading-tight">{v.felt.navn}</span>
+          <span className="flex flex-wrap items-baseline gap-x-md gap-y-xs">
+            <span className="font-mabry text-xl leading-tight">{v.felt.navn}</span>
+            {tilbakemeldinger[v.felt.slug] && (
+              <span className="text-sm text-text-subtle">
+                Tilbakemelding: <span className="text-text-default">{tilbakemeldingTekst(tilbakemeldinger[v.felt.slug], naMs)}</span>
+              </span>
+            )}
+          </span>
           <DagBokser bokser={dagBokser(v, naMs)} />
           {v.utdatert && (
             <span className="text-xs text-text-subtle">
