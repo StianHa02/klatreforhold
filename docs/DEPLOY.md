@@ -18,6 +18,7 @@ men varselet publiseres likevel. Prøv nye migrasjoner lokalt først (README, «
 `rydd_arkiv()` som bare sletter døgn som er eksportert til Parquet ([Parquet-arkivet](ARKIV.md)).
 `20261113120000_varsel_p_tort.sql` legger til kolonnen `varsel.p_tort` (MEPS-andelen). Kjør den før koden som
 skriver `p_tort` deployes: uten kolonnen avviser PostgREST arkivradene, og timesjobben feiler for alle felt.
+`20261123210000_rydd_arkiv_8_dager.sql` setter grensen til 8 dager og kjører ryddingen daglig.
 
 Tabeller: `varsel_siste`, `varsel`, `observasjoner`, `stasjon_varsel`, `stasjon_maling`, `modelltilstand`, `vaer`,
 `bones_maling`, `arkiv_eksport`. Storage: den private bøtta `arkiv` (Parquet-arkivet).
@@ -78,12 +79,14 @@ Timesjobben installerer ikke PyTorch og kan bruke validert sklearn-modell; Docke
 Gratisnivå er ikke en garanti for kapasitet. Se gjeldende [Vercel-grenser](https://vercel.com/docs/limits),
 [Supabase-priser](https://supabase.com/pricing) og [GitHub Actions-fakturering](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 Kallmengde og kjøretid avhenger av reservekilder, innkjøring, ensemble og cache.
-Med ni felt og opptil 49 arkivrader per time per felt blir det opptil 10 584 rader/døgn, i tillegg til
-modelltilstander og stasjonsdata (målt ca. 2.2 MB/døgn, ca. 810 MB/år uten rydding, mot 500 MB gratis).
-`rydd_arkiv()` kjører søndager 04:00 UTC: etter 30 dager beholdes ledetid 0, 3, 6, 12, 24 og 48 i `varsel`
+Med 25 felt og opptil 49 arkivrader per time per felt blir det ca. 30 000 rader/døgn, i tillegg til
+modelltilstander og stasjonsdata (ca. 6,6 MB/døgn, over 2 GB/år uten rydding, mot 500 MB gratis).
+`rydd_arkiv()` kjører daglig 04:00 UTC: etter 8 dager beholdes ledetid 0, 3, 6, 12, 24 og 48 i `varsel`
 og `stasjon_varsel`, pluss alle ledetider ±3 t rundt ekte observasjoner. Den sletter bare døgn som Pi-en har
 eksportert til Parquet og kontrollert (`arkiv_eksport`), så alle rader finnes fortsatt i
 [Parquet-arkivet](ARKIV.md). Storage-gratisnivået (1 GB) er en egen kvote ved siden av databasen. `modelltilstand` beholder
-midnattstilstander i 30 dager. Anslått vekst etterpå er ca. 135 MB/år, så gratisnivået holder i 3-4 år.
+midnattstilstander i 30 dager. Stabilt nivå er da ca. 55 MB fullt vindu pluss ca. 0,8 MB/døgn (ca. 300 MB/år)
+for de beholdte ledetidene, så gratisnivået holder rundt halvannet år; blir det trangt, kan `rydd_arkiv()`
+utvides til å slette også de beholdte ledetidene etter f.eks. ett år, siden alt ligger i Parquet.
 Postgres gir ikke plassen tilbake til disken av seg selv, men gjenbruker den, så databasen slutter å vokse.
 Se hva som ville blitt slettet uten å slette: `begin; select public.rydd_arkiv(); rollback;`.

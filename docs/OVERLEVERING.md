@@ -10,10 +10,11 @@
 - Timesjobben lager 120 timer fremover og sju døgn bakover; arkivet beholder ledetider til 48 timer.
   Direkte MET Nordic foretrekkes over Open-Meteo, med fersk Nowcast-nedbør. Open-Meteo gir også innkjøring.
 - Databaseskjemaet har ti migrasjoner, inkludert `modelltilstand`, v2-metadata og støtte for isobservasjoner.
-  `vaer_og_rydding` legger til værinput til trening (`vaer`) og ukentlig arkivrydding. Den siste,
-  `bones_maling`, lagrer målinger fra Bønes værstasjon. `parquet_arkiv` gjør at ryddingen bare sletter
-  døgn som er eksportert til Parquet ([Parquet-arkivet](ARKIV.md)), og ryddingen tynner etter 30 dager.
-  Kjørt i produksjon 6.11.2026; Pi-en eksporterer hver natt også i testmodus.
+  `vaer_og_rydding` legger til værinput til trening (`vaer`) og arkivrydding.
+  `bones_maling` lagrer målinger fra Bønes værstasjon. `parquet_arkiv` gjør at ryddingen bare sletter
+  døgn som er eksportert til Parquet ([Parquet-arkivet](ARKIV.md)). Den siste, `rydd_arkiv_8_dager`,
+  tynner etter 8 dager (før 30) og kjører daglig; kjørt i produksjon 24.11.2026 (ca. 350 000 rader ryddet).
+  `parquet_arkiv` kjørt i produksjon 6.11.2026; Pi-en eksporterer hver natt også i testmodus.
   Se [deployguiden](DEPLOY.md).
 - MEPS gir valgfri, ukalibrert `p_tort` og toppnivå `ensemble` i sistevarselet. `p_tort` arkiveres i
   `varsel` (migrasjonen `varsel_p_tort`, eldre rader har null), men vises ikke som prosent på nettsiden.
@@ -30,8 +31,8 @@
 3. Kalibrer ved tilstrekkelig grunnlag; hold dev/test-data og syntetiske etiketter utenfor aktivering.
 4. Kalibrer MEPS-usikkerheten (`varsel.p_tort`) mot observasjoner før prosentvis visning, når arkivet har
    flere måneder med data. Dette krever eget arbeid.
-5. Kjør `vaer_og_rydding`-migrasjonen i produksjon og følg med på databasestørrelsen.
-   Lagringstiden (30 dager, deretter ledetid 0/3/6/12/24/48) står i [deployguiden](DEPLOY.md).
+5. Følg med på databasestørrelsen. Lagringstiden (8 dager, deretter ledetid 0/3/6/12/24/48) står i
+   [deployguiden](DEPLOY.md). Ryddingen etter 8 dager er i drift fra 24.11.2026.
 6. Kjør `bones_maling`-migrasjonen i produksjon (reserve for Bønes-regnet). `regnmaler_bruk: erstatt` er på for
    Ekstraveggen fra 1.11.2026; følg med på `_bones` i timesjobben og evaluer mot observasjoner til våren,
    se [Bønes værstasjon](BONES_STASJON.md).
